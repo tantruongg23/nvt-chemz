@@ -154,17 +154,56 @@ async function fetchJsonArray<T>(name: string): Promise<T[]> {
   return data as T[];
 }
 
+type ChapterEntry = { id?: string; dir?: string | null };
+
+/** Bốn tệp nội dung của một chương; dir "" = thư mục data/ gốc (Chương 1), "c2" = data/c2/… */
+async function fetchChapterFiles(dir: string) {
+  const base = dir ? `${dir}/` : "";
+  const [questions, misconceptions, lessons, terms] = await Promise.all([
+    fetchJsonArray<Question>(`${base}questions`),
+    fetchJsonArray<Misconception>(`${base}misconceptions`),
+    fetchJsonArray<Lesson>(`${base}lessons`),
+    fetchJsonArray<Term>(`${base}terms`),
+  ]);
+  return { questions, misconceptions, lessons, terms };
+}
+
 async function loadContent(): Promise<Content> {
   if (contentCache && Date.now() - contentCache.loadedAt < CONTENT_TTL_MS) {
     return contentCache.content;
   }
   if (!CONTENT_BASE_URL) throw new Error("CONTENT_BASE_URL is not set");
-  const [questions, misconceptions, lessons, terms] = await Promise.all([
-    fetchJsonArray<Question>("questions"),
-    fetchJsonArray<Misconception>("misconceptions"),
-    fetchJsonArray<Lesson>("lessons"),
-    fetchJsonArray<Term>("terms"),
-  ]);
+
+  // Đọc danh sách chương giống web (web/js/content.js): chapters.json → thư mục của từng chương.
+  // Không đọc được chapters.json thì chỉ dùng thư mục gốc (Chương 1).
+  let dirs: string[] = [""];
+  try {
+    const chapters = await fetchJsonArray<ChapterEntry>("chapters");
+    const listed = chapters.map((c) => c?.dir).filter((d): d is string => typeof d === "string");
+    if (listed.length) dirs = [...new Set(listed)];
+  } catch (err) {
+    console.error(JSON.stringify({ event: "content_error", file: "chapters.json", message: String(err) }));
+  }
+
+  // Thư mục gốc bắt buộc (lỗi → 503 như trước); một chương phụ lỗi thì bỏ qua chương đó, các chương khác vẫn có gợi ý.
+  const parts = await Promise.all(dirs.map(async (dir) => {
+    try {
+      return await fetchChapterFiles(dir);
+    } catch (err) {
+      if (dir === "") throw err;
+      console.error(JSON.stringify({ event: "content_error", chapter_dir: dir, message: String(err) }));
+      return null;
+    }
+  }));
+  const loaded = parts.filter((p): p is NonNullable<typeof p> => p !== null);
+  if (!dirs.includes("")) {
+    // chapters.json không liệt kê thư mục gốc: vẫn cần ít nhất một chương đọc được
+    if (!loaded.length) throw new Error("No chapter content could be loaded");
+  }
+  const questions = loaded.flatMap((p) => p.questions);
+  const misconceptions = loaded.flatMap((p) => p.misconceptions);
+  const lessons = loaded.flatMap((p) => p.lessons);
+  const terms = loaded.flatMap((p) => p.terms);
   const content: Content = {
     questions: new Map(questions.map((q) => [q.id, q])),
     misconceptions: new Map(misconceptions.map((m) => [m.code, m])),
