@@ -2,7 +2,7 @@ import {
   mountShell, $, $$, esc, icon, rich, registerTerms, termChips, mbadge, misHue, unreviewedBadge, LEVEL_LABEL, TYPE_LABEL,
   loginFormHTML, bindLoginForm, contentErrorNotice, qs, ring, pct, reducedMotion, toast,
 } from '../ui.js';
-import { loadContent, getSession, saveAttempt, requestHint } from '../store.js';
+import { loadContent, getSession, saveAttempt, requestHint, localHint } from '../store.js';
 import { grade, questionMisconceptions } from '../content.js';
 import { isDemo } from '../ui.js';
 
@@ -27,6 +27,9 @@ const MODE = ['pretest', 'posttest'].includes(qs('mode')) ? qs('mode') : 'practi
 const TEST = MODE !== 'practice';
 const sessionUser = getSession();
 let hintsAllowed = !TEST && sessionUser?.group !== 'control';
+// Lỗi phía AI/mạng/hạn mức → chuyển sang gợi ý soạn sẵn (không bao giờ mở lời giải thay thế)
+const FALLBACK_ERRORS = ['RATE_LIMITED', 'AI_BUSY', 'AI_UNAVAILABLE', 'CONTENT_UNAVAILABLE', 'NETWORK'];
+let aiExhausted = false; // hết lượt AI hôm nay → các câu sau dùng thẳng gợi ý soạn sẵn, không gọi máy chủ nữa
 
 function filterBar() {
   const link = (l) => {
@@ -201,20 +204,36 @@ function start() {
   async function askHint(st, level) {
     const btn = $(`.ladder__btn[data-level="${level}"]`);
     if (!btn || btn.disabled || btn.classList.contains('is-used')) return;
+    // Hết lượt AI: mức 3 không có bản soạn sẵn → chặn, lời giải chỉ hiện sau khi kiểm tra đáp án
+    if (level === 3 && aiExhausted) { blockSolution(st, btn); return; }
     if (level === 3 && !st.answered && !confirm('Mở lời giải trước khi trả lời? Lượt làm vẫn được tính nhưng ghi nhận đã xem lời giải.')) return;
     btn.disabled = true;
     btn.setAttribute('aria-busy', 'true');
     try {
-      const r = await requestHint(st.q.id, level, getAnswer(st.q));
+      let r = aiExhausted ? await localHint(st.q.id, level, getAnswer(st.q)) : await requestHint(st.q.id, level, getAnswer(st.q));
+      let switched = ''; // lý do vừa chuyển sang gợi ý soạn sẵn (để báo một lần)
+      if (!r.ok && FALLBACK_ERRORS.includes(r.error)) {
+        if (r.error === 'RATE_LIMITED') aiExhausted = true;
+        // câu báo của web (câu từ máy chủ có thể bảo "xem lời giải chuẩn" – không còn đúng)
+        switched = r.error === 'RATE_LIMITED' ? 'Em đã dùng hết lượt gợi ý AI hôm nay.' : 'Trợ lý AI tạm thời chưa trả lời được.';
+        if (level === 3) { blockSolution(st, btn, switched); return; }
+        r = await localHint(st.q.id, level, getAnswer(st.q));
+      }
       if (!r.ok) {
         if (r.error === 'HINTS_DISABLED') { hintsAllowed = false; const l = $('.ladder'); if (l) l.hidden = true; }
-        else if (r.error === 'RATE_LIMITED') { $$('.ladder__btn').forEach((b) => { b.disabled = true; }); showRevealButton(st.q); }
-        else { btn.disabled = false; if (['AI_BUSY', 'AI_UNAVAILABLE', 'CONTENT_UNAVAILABLE', 'NETWORK'].includes(r.error)) showRevealButton(st.q); }
+        else btn.disabled = false;
         if (r.error === 'INVALID_INPUT') console.error('[hint]', r);
         toast(r.message || 'Không lấy được gợi ý.');
         return;
       }
       const res = r.data;
+      if (res.hint == null) {
+        // chưa có gợi ý soạn sẵn ở mức này → không hiện gì, không ghi nhận đã dùng gợi ý
+        btn.disabled = aiExhausted; // lỗi AI tạm thời thì cho thử lại
+        toast(`${switched ? switched + ' ' : ''}Câu này chưa có gợi ý soạn sẵn ở mức ${level}.`);
+        return;
+      }
+      if (switched) toast(`${switched} Em xem gợi ý soạn sẵn bên dưới.`);
       if (!st.answered) st.hintLevel = Math.max(st.hintLevel, level);
       session.hintsUsed += 1;
       btn.classList.add('is-used');
@@ -222,7 +241,7 @@ function start() {
       btn.setAttribute('aria-pressed', 'true');
       const names = { 1: 'Gợi mở', 2: 'Gợi ý trọng tâm', 3: 'Lời giải từng bước' };
       $('#hintOut').insertAdjacentHTML('beforeend', `<div class="hint-bubble">
-        <div class="hint-bubble__lvl">Mức ${level} · ${names[level]} ${isDemo() ? '<span class="badge badge-demo">Chế độ demo · soạn sẵn</span>' : ''}</div>
+        <div class="hint-bubble__lvl">Mức ${level} · ${names[level]} ${res.fallback ? '<span class="badge">Gợi ý soạn sẵn</span>' : isDemo() ? '<span class="badge badge-demo">Chế độ demo · soạn sẵn</span>' : ''}</div>
         <div>${rich(res.hint)}</div>
         ${level < 3 && Number.isFinite(res.remaining_today) ? `<div class="small muted" style="margin-top:4px">Còn ${res.remaining_today} lượt gợi ý hôm nay</div>` : ''}
       </div>`);
@@ -233,6 +252,13 @@ function start() {
       btn.disabled = false;
       toast(e.message || 'Không lấy được gợi ý.');
     } finally { btn.removeAttribute('aria-busy'); }
+  }
+
+  /** Mức 3 khi không có AI: không mở lời giải trước khi học sinh kiểm tra đáp án. */
+  function blockSolution(st, btn, reason) {
+    btn.disabled = aiExhausted; // lỗi AI tạm thời thì cho thử lại
+    const tail = st.answered ? 'Em xem lời giải chi tiết ở phía dưới.' : 'Lời giải sẽ hiện sau khi em chọn đáp án và nhấn Kiểm tra.';
+    toast(`${reason || 'Em đã dùng hết lượt gợi ý AI hôm nay.'} ${tail}`);
   }
 
   async function check(st) {
@@ -290,7 +316,7 @@ function start() {
     // lời giải: đúng → hiện luôn; sai → để học sinh dùng thang gợi ý, có nút xem lời giải
     const solutionShown = Boolean($('.ladder__btn[data-level="3"]')?.classList.contains('is-used'));
     if ((g.is_correct || !hintsAllowed) && !solutionShown) showExplanation(q);
-    else if (!solutionShown) showRevealButton(q);
+    else if (!solutionShown) showRevealButton(st);
 
     // nút câu tiếp
     const last = session.i >= questions.length - 1;
@@ -301,8 +327,10 @@ function start() {
     $('#nextBtn').focus({ preventScroll: true });
   }
 
-  function showRevealButton(q) {
-    if ($('#revealBtn') || $('#exTitle')) return;
+  /** Nút "Xem lời giải chi tiết" – chỉ sau khi đã kiểm tra đáp án. */
+  function showRevealButton(st) {
+    const { q } = st;
+    if (!st.answered || $('#revealBtn') || $('#exTitle')) return;
     $('#explain').innerHTML = `<div class="row" style="margin-top:14px"><button type="button" class="btn" id="revealBtn">${icon('book')} Xem lời giải chi tiết</button></div>`;
     $('#revealBtn').addEventListener('click', () => showExplanation(q));
   }

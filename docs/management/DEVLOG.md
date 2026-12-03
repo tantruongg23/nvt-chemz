@@ -120,3 +120,23 @@
 **Quyết định:** đổi tên dự án **NVT Smart Chemistry → NVT ChemZ** để gần gũi với học sinh Gen Z. Logo mới: chữ Z nét đậm kèm bong bóng phản ứng (cùng bảng màu indigo–teal). Địa chỉ triển khai mới: `nvt-chemz.vercel.app`.
 
 **Đã làm:** đổi tên trong web, hàm Supabase `hint`, tài liệu; thay `logo.svg`, `favicon.svg`, logo trong `ui.js`. Giữ nguyên khóa localStorage `nvt.*` để không mất dữ liệu đang lưu trên máy học sinh. Các mục nhật ký cũ giữ nguyên tên gốc.
+
+---
+
+## 03/12/2026 – Sửa lỗi lộ lời giải khi hết lượt gợi ý AI – Người ghi: AI (Claude), theo yêu cầu của GV
+
+**Lỗi:** khi hết lượt gợi ý AI (hoặc AI lỗi / mất mạng), bấm một mức gợi ý trước khi trả lời thì cả thang gợi ý bị khóa và hiện ngay nút "Xem lời giải chi tiết". Bấm nút đó là xem được lời giải mà không cần trả lời, không có hộp xác nhận, và lượt làm vẫn ghi `hint_level_used = 0` → số liệu thực nghiệm bị lệch.
+
+**Cách sửa (GV chốt):**
+- Mức 1–2: chuyển sang **gợi ý soạn sẵn** (`localHint` trong `store.js`, không gọi mạng, không trừ lượt). Câu nào chưa có bản soạn sẵn ở mức đó thì **không hiện gì**, chỉ báo ngắn.
+- Mức 3 (lời giải): **chặn** khi không có AI; lời giải chỉ hiện sau khi học sinh nhấn Kiểm tra.
+- `showRevealButton` chỉ chạy khi câu đã được kiểm tra.
+- Hết lượt (`RATE_LIMITED`) thì các câu sau trong phiên dùng thẳng bản soạn sẵn; lỗi AI tạm thời thì vẫn cho bấm lại để thử AI.
+
+**Cách thử (chế độ demo):** mở `practice.html?demo=1`, đăng nhập, trong DevTools chạy
+`localStorage.setItem('nvt.hints', JSON.stringify({ ...JSON.parse(localStorage.getItem('nvt.hints') || '{}'), used: 99 }))`
+(nếu chưa có khóa này thì bấm một gợi ý trước cho nó được tạo), rồi:
+1. Chưa chọn đáp án, bấm Mức 1 → hiện gợi ý có nhãn "Gợi ý soạn sẵn"; **không** có nút "Xem lời giải chi tiết".
+2. Bấm Mức 2 → hiện gợi ý soạn sẵn, hoặc chỉ báo "chưa có gợi ý soạn sẵn ở mức 2".
+3. Bấm Mức 3 → không có hộp xác nhận, không hiện lời giải, báo "Lời giải sẽ hiện sau khi em … nhấn Kiểm tra".
+4. Chọn sai rồi Kiểm tra → lúc này mới có nút "Xem lời giải chi tiết".

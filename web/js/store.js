@@ -10,6 +10,7 @@
 //   getClassStats(classCode, teacherPin, mode) → thống kê lớp (§3.4)
 //   getClassExport(classCode, teacherPin)      → mảng dòng bài làm ẩn danh
 //   requestHint(questionId, level, studentAnswer) → { level, hint, remaining_today, disclaimer }
+//   localHint(questionId, level, studentAnswer) → { level, hint: string|null, fallback: true } – gợi ý soạn sẵn khi hết lượt/AI lỗi; mức 3 luôn null
 //   getHintsRemaining()                        → number
 //   getTestStatus()                            → [{ test_type: 'pre'|'post', available, is_open, started, submitted, score?, max_score }]
 //   startTest(type) / submitTest(type, answers) → đề kín: câu hỏi KHÔNG kèm đáp án; máy chủ chấm, mỗi mã nộp 1 lần
@@ -488,7 +489,7 @@ export async function requestHint(questionId, level, studentAnswer) {
       if (!res.ok) return fail(body.error || 'SERVER_ERROR', body.message || 'Không lấy được gợi ý, hãy thử lại sau.');
       if (Number.isFinite(body.remaining_today)) lastRemaining = body.remaining_today;
       return ok({ level: body.level ?? lvl, hint: body.hint, remaining_today: body.remaining_today, disclaimer: body.disclaimer || DISCLAIMER });
-    } catch { return fail('NETWORK', 'Mất kết nối – chưa lấy được gợi ý. Em có thể xem lời giải chuẩn.'); }
+    } catch { return fail('NETWORK', 'Mất kết nối – chưa lấy được gợi ý AI.'); }
   }
   // ---- chế độ demo: gợi ý soạn sẵn, KHÔNG gọi AI ----
   if (s.group === 'control') return fail('HINTS_DISABLED', 'Lớp đối chứng không dùng gợi ý AI.');
@@ -496,13 +497,28 @@ export async function requestHint(questionId, level, studentAnswer) {
   const q = content.index.question.get(questionId);
   if (!q) return fail('QUESTION_NOT_FOUND', 'Không tìm thấy câu hỏi.');
   const counter = demoCounter(s.anon_id);
-  if (counter.used >= CONFIG.HINT_DAILY_LIMIT) return fail('RATE_LIMITED', 'Em đã dùng hết lượt gợi ý hôm nay. Em vẫn có thể xem lời giải chuẩn.');
+  if (counter.used >= CONFIG.HINT_DAILY_LIMIT) return fail('RATE_LIMITED', 'Em đã dùng hết lượt gợi ý AI hôm nay.');
   counter.used++; lsSet(K.hints, counter);
   return ok({ level: lvl, hint: demoHint(q, lvl, studentAnswer, content), remaining_today: Math.max(0, CONFIG.HINT_DAILY_LIMIT - counter.used), disclaimer: DISCLAIMER });
 }
 
-function demoHint(q, level, studentAnswer, content) {
-  if (level === 3) return q.explanation || 'Câu hỏi này chưa có lời giải đã duyệt.';
+/**
+ * Gợi ý soạn sẵn dùng khi hết lượt AI / AI lỗi / mất mạng. KHÔNG gọi mạng, KHÔNG trừ lượt.
+ * Chỉ có mức 1–2; mức 3 (lời giải) bị chặn: lời giải chỉ hiện sau khi học sinh kiểm tra đáp án.
+ * → { level, hint: string | null } (null = câu này chưa có gợi ý soạn sẵn ở mức đó, giao diện không hiện gì)
+ */
+export async function localHint(questionId, level, studentAnswer) {
+  const lvl = Number(level);
+  if (![1, 2, 3].includes(lvl) || !questionId) return fail('INVALID_INPUT', 'Yêu cầu gợi ý không hợp lệ.');
+  const content = await loadContent();
+  const q = content.index.question.get(questionId);
+  if (!q) return fail('QUESTION_NOT_FOUND', 'Không tìm thấy câu hỏi.');
+  return ok({ level: lvl, hint: cannedHint(q, lvl, studentAnswer, content), fallback: true, disclaimer: DISCLAIMER });
+}
+
+/** Gợi ý soạn sẵn mức 1–2 theo dạng câu / lỗi sai / công thức của bài; null nếu không có (và luôn null ở mức 3). */
+function cannedHint(q, level, studentAnswer, content) {
+  if (level === 3) return null;
   const has = studentAnswer != null && studentAnswer !== '' && !(typeof studentAnswer === 'object' && !Object.keys(studentAnswer).length);
   const g = has ? grade(q, studentAnswer) : null;
   const mis = g && !g.is_correct && g.misconception_codes[0] ? content.index.mis.get(g.misconception_codes[0]) : null;
@@ -517,7 +533,13 @@ function demoHint(q, level, studentAnswer, content) {
   if (mis) return `${mis.remedy || mis.description || mis.title}`;
   const lesson = content.index.lesson.get(q.lesson);
   const f = (lesson?.key_formulas || []).slice(0, 2);
-  return f.length ? `Hãy áp dụng kiến thức trọng tâm của ${lesson.id}: ${f.join('; ')}.` : `Hãy xem lại phần ý chính của bài ${q.lesson}.`;
+  return f.length ? `Hãy áp dụng kiến thức trọng tâm của ${lesson.id}: ${f.join('; ')}.` : null;
+}
+
+/** Chế độ demo (không có AI): giả lập đủ 3 mức; mức 3 = lời giải đã duyệt (qua hộp xác nhận ở giao diện). */
+function demoHint(q, level, studentAnswer, content) {
+  if (level === 3) return q.explanation || 'Câu hỏi này chưa có lời giải đã duyệt.';
+  return cannedHint(q, level, studentAnswer, content) ?? `Hãy xem lại phần ý chính của bài ${q.lesson}.`;
 }
 
 /* ---------------- đề kiểm tra trước / sau KÍN (US-12) ---------------- */

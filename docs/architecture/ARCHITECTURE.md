@@ -188,8 +188,8 @@ Nội dung tĩnh (`web/data/*.json`) **không** đi qua `store.js`; agent giao d
 | `INVALID_INPUT` | store.js / hint | 400 | Lỗi lập trình – ghi `console.error` |
 | `HINTS_DISABLED` | hint | 403 | Ẩn nút gợi ý (lớp đối chứng) |
 | `QUESTION_NOT_FOUND` | hint | 404 | Câu hỏi chưa có trên website đã deploy |
-| `RATE_LIMITED` | hint | 429 | "Hết lượt gợi ý hôm nay", khóa nút; vẫn cho xem lời giải chuẩn |
-| `AI_BUSY` / `AI_UNAVAILABLE` / `CONTENT_UNAVAILABLE` | hint | 503 / 502 / 503 | Hiện thông báo, gợi ý xem lời giải chuẩn; lượt không bị trừ |
+| `RATE_LIMITED` | hint | 429 | "Hết lượt gợi ý AI hôm nay" → mức 1–2 chuyển sang gợi ý soạn sẵn (`localHint`), không còn gọi máy chủ trong phiên; chưa có bản soạn sẵn thì không hiện gì. Mức 3 bị chặn: lời giải chỉ hiện sau khi kiểm tra đáp án |
+| `AI_BUSY` / `AI_UNAVAILABLE` / `CONTENT_UNAVAILABLE` / `NETWORK` | hint | 503 / 502 / 503 / – | Như trên cho lần bấm đó (mức 1–2 dùng soạn sẵn, mức 3 bị chặn), nhưng nút vẫn bấm lại được để thử AI; lượt không bị trừ |
 | `SERVER_ERROR` | hint | 500 | Thử lại sau |
 | `NETWORK` | store.js | – | "Mất kết nối" – bài làm vẫn được xếp hàng |
 
