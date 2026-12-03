@@ -2,9 +2,10 @@ import {
   mountShell, $, $$, esc, icon, rich, registerTerms, termChips, mbadge, misHue, unreviewedBadge, LEVEL_LABEL, TYPE_LABEL,
   loginFormHTML, bindLoginForm, contentErrorNotice, qs, ring, pct, reducedMotion, toast,
 } from '../ui.js';
-import { loadContent, getSession, saveAttempt, requestHint, localHint } from '../store.js';
+import { loadContent, getSession, saveAttempt, requestHint, localHint, getHintsRemaining } from '../store.js';
 import { grade, questionMisconceptions } from '../content.js';
 import { isDemo } from '../ui.js';
+import { CONFIG } from '../config.js';
 
 // Bài kiểm tra trước/sau nay là đề kín ở máy chủ → chuyển sang test.html (link cũ vẫn dùng được)
 {
@@ -30,6 +31,13 @@ let hintsAllowed = !TEST && sessionUser?.group !== 'control';
 // Lỗi phía AI/mạng/hạn mức → chuyển sang gợi ý soạn sẵn (không bao giờ mở lời giải thay thế)
 const FALLBACK_ERRORS = ['RATE_LIMITED', 'AI_BUSY', 'AI_UNAVAILABLE', 'CONTENT_UNAVAILABLE', 'NETWORK'];
 let aiExhausted = false; // hết lượt AI hôm nay → các câu sau dùng thẳng gợi ý soạn sẵn, không gọi máy chủ nữa
+/** Đánh dấu đã hết lượt AI: mức 3 khóa ngay (không hỏi "Mở lời giải…?" rồi mới bị từ chối). */
+function markAiExhausted() {
+  aiExhausted = true;
+  document.querySelector('.ladder__btn[data-level="3"]')?.classList.add('is-locked');
+}
+// Mở trang khi hôm nay đã hết lượt (ví dụ tải lại trang) → biết ngay từ đầu
+if (hintsAllowed && sessionUser) getHintsRemaining().then((r) => { if (r.ok && r.data <= 0) markAiExhausted(); }).catch(() => {});
 
 function filterBar() {
   const link = (l) => {
@@ -194,7 +202,7 @@ function start() {
       <ol class="ladder__steps">
         <li class="ladder__step"><button type="button" class="ladder__btn" data-level="1"><small>Mức 1</small><b>Gợi mở</b></button></li>
         <li class="ladder__step"><button type="button" class="ladder__btn" data-level="2" disabled><small>Mức 2</small><b>Gợi ý</b></button></li>
-        <li class="ladder__step"><button type="button" class="ladder__btn" data-level="3" disabled><small>Mức 3</small><b>Lời giải</b></button></li>
+        <li class="ladder__step"><button type="button" class="ladder__btn${aiExhausted ? ' is-locked' : ''}" data-level="3" disabled><small>Mức 3</small><b>Lời giải</b><span class="ladder__lock">${icon('lock')} Cần lượt AI</span></button></li>
       </ol>
       <div class="ladder__out" id="hintOut" aria-live="polite"></div>
       <p class="ai-notice">${icon('warn')}<span><b>AI có thể sai.</b> Gợi ý chỉ để em tự suy nghĩ tiếp; hãy đối chiếu với SGK và lời giải đã được giáo viên duyệt. Dùng gợi ý không bị trừ điểm nhưng được ghi lại để thống kê.</span></p>
@@ -213,7 +221,7 @@ function start() {
       let r = aiExhausted ? await localHint(st.q.id, level, getAnswer(st.q)) : await requestHint(st.q.id, level, getAnswer(st.q));
       let switched = ''; // lý do vừa chuyển sang gợi ý soạn sẵn (để báo một lần)
       if (!r.ok && FALLBACK_ERRORS.includes(r.error)) {
-        if (r.error === 'RATE_LIMITED') aiExhausted = true;
+        if (r.error === 'RATE_LIMITED') markAiExhausted();
         // câu báo của web (câu từ máy chủ có thể bảo "xem lời giải chuẩn" – không còn đúng)
         switched = r.error === 'RATE_LIMITED' ? 'Em đã dùng hết lượt gợi ý AI hôm nay.' : 'Trợ lý AI tạm thời chưa trả lời được.';
         if (level === 3) { blockSolution(st, btn, switched); return; }
@@ -230,10 +238,13 @@ function start() {
       if (res.hint == null) {
         // chưa có gợi ý soạn sẵn ở mức này → không hiện gì, không ghi nhận đã dùng gợi ý
         btn.disabled = aiExhausted; // lỗi AI tạm thời thì cho thử lại
+        // hết lượt: vẫn mở nút mức tiếp theo để em bấm và đọc vì sao mức 3 bị khóa
+        if (aiExhausted) { const nb = $(`.ladder__btn[data-level="${level + 1}"]`); if (nb) nb.disabled = false; }
         toast(`${switched ? switched + ' ' : ''}Câu này chưa có gợi ý soạn sẵn ở mức ${level}.`);
         return;
       }
       if (switched) toast(`${switched} Em xem gợi ý soạn sẵn bên dưới.`);
+      if (!res.fallback && res.remaining_today === 0) markAiExhausted(); // vừa dùng lượt AI cuối cùng
       if (!st.answered) st.hintLevel = Math.max(st.hintLevel, level);
       session.hintsUsed += 1;
       btn.classList.add('is-used');
@@ -256,9 +267,60 @@ function start() {
 
   /** Mức 3 khi không có AI: không mở lời giải trước khi học sinh kiểm tra đáp án. */
   function blockSolution(st, btn, reason) {
-    btn.disabled = aiExhausted; // lỗi AI tạm thời thì cho thử lại
+    btn.disabled = false; // vẫn bấm được: hết lượt → xem lại thẻ giải thích; lỗi tạm thời → thử lại AI
+    if (aiExhausted) { btn.classList.add('is-locked'); showQuotaCard(st); return; }
     const tail = st.answered ? 'Em xem lời giải chi tiết ở phía dưới.' : 'Lời giải sẽ hiện sau khi em chọn đáp án và nhấn Kiểm tra.';
-    toast(`${reason || 'Em đã dùng hết lượt gợi ý AI hôm nay.'} ${tail}`);
+    toast(`${reason || 'Trợ lý AI tạm thời chưa trả lời được.'} ${tail}`);
+  }
+
+  /** Thẻ giải thích hạn mức: vì sao mức 3 bị khóa, bản chính thức khác gì, bây giờ em làm gì tiếp. */
+  function showQuotaCard(st) {
+    const smooth = reducedMotion() ? 'auto' : 'smooth';
+    const old = $('#quotaCard');
+    if (old) { old.scrollIntoView({ block: 'nearest', behavior: smooth }); return; }
+    const n = CONFIG.HINT_DAILY_LIMIT;
+    const seg = Math.min(n, 30);
+    const action = st.answered
+      ? `<li>${icon('book')}<span>Lời giải chi tiết của câu này đã có ở phía dưới.</span></li>`
+      : `<li>${icon('check')}<span>Chọn đáp án rồi nhấn <b>Kiểm tra</b> – lời giải chi tiết sẽ hiện ngay sau đó.</span></li>`;
+    $('#hintOut').insertAdjacentHTML('beforeend', `<section class="quota-card" id="quotaCard" aria-labelledby="quotaTitle">
+      <div class="quota-card__head">
+        <span class="quota-card__icon" aria-hidden="true">${icon('sparkle')}</span>
+        <div>
+          <p class="quota-card__eyebrow">Bản thử nghiệm · Dự án KHKT</p>
+          <h4 id="quotaTitle">Em đã dùng hết ${n} lượt gợi ý AI hôm nay</h4>
+        </div>
+      </div>
+      <div>
+        <div class="quota-meter" style="--n:${seg}" aria-hidden="true">${'<span></span>'.repeat(seg)}</div>
+        <div class="quota-meter__cap num"><span>Đã dùng ${n}/${n} lượt</span><span>Tự làm mới lúc 0:00</span></div>
+      </div>
+      <p><b>Mức 3 – Lời giải từng bước</b> do AI viết riêng theo câu trả lời của em, nên cần lượt AI. NVT ChemZ hiện là <b>dự án thử nghiệm</b> dùng gói AI miễn phí, vì vậy mỗi em có ${n} lượt mỗi ngày để cả lớp cùng dùng được.</p>
+      <div class="quota-compare">
+        <div class="quota-tile"><small>Bây giờ · thử nghiệm</small><b class="num">${n} lượt</b><span>mỗi em, mỗi ngày</span></div>
+        <div class="quota-compare__arrow" aria-hidden="true">${icon('right')}</div>
+        <div class="quota-tile quota-tile--future"><small>Khi dùng chính thức</small><b>Nhiều hơn</b><span>Nâng hạn mức chỉ cần đổi một thông số ở máy chủ, không phải sửa ứng dụng.</span></div>
+      </div>
+      <div>
+        <p class="quota-next__title">Bây giờ em vẫn học tiếp được:</p>
+        <ul class="quota-next">
+          ${action}
+          <li>${icon('bulb')}<span>Gợi ý <b>Mức 1–2 soạn sẵn</b> vẫn dùng được ở những câu có sẵn.</span></li>
+          <li>${icon('clock')}<span>Ngày mai lượt AI tự làm mới lúc 0:00.</span></li>
+        </ul>
+      </div>
+      <div class="row"><button type="button" class="btn btn-sm btn-primary" id="quotaCta">${st.answered ? `${icon('book')} Xem lời giải chi tiết` : `${icon('check')} Quay lại chọn đáp án`}</button></div>
+    </section>`);
+    $('#quotaCta').addEventListener('click', () => {
+      if (st.answered) {
+        $('#revealBtn')?.click();
+        $('#explain').scrollIntoView({ block: 'start', behavior: smooth });
+      } else {
+        $('#answers input')?.focus({ preventScroll: true });
+        $('#qstem').scrollIntoView({ block: 'start', behavior: smooth });
+      }
+    });
+    $('#quotaCard').scrollIntoView({ block: 'nearest', behavior: smooth });
   }
 
   async function check(st) {
@@ -267,6 +329,7 @@ function start() {
     if (answer == null) { toast(q.type === 'true_false' ? 'Hãy chọn Đúng/Sai cho cả 4 ý.' : 'Hãy chọn hoặc nhập đáp án.'); return; }
     const g = grade(q, answer);
     st.answered = true; st.result = g;
+    $('#quotaCard')?.remove(); // thẻ hết lượt nói "chọn đáp án…" – không còn đúng sau khi kiểm tra
     const duration = Math.round(performance.now() - st.t0);
     $('#checkBtn').disabled = true;
     const saved = await saveAttempt({ question_id: q.id, lesson: q.lesson, answer, is_correct: g.is_correct, misconception_codes: g.misconception_codes, hint_level_used: TEST ? 0 : st.hintLevel, duration_ms: duration, mode: MODE });

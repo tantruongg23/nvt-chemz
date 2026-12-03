@@ -140,3 +140,5 @@
 2. Bấm Mức 2 → hiện gợi ý soạn sẵn, hoặc chỉ báo "chưa có gợi ý soạn sẵn ở mức 2".
 3. Bấm Mức 3 → không có hộp xác nhận, không hiện lời giải, báo "Lời giải sẽ hiện sau khi em … nhấn Kiểm tra".
 4. Chọn sai rồi Kiểm tra → lúc này mới có nút "Xem lời giải chi tiết".
+
+**Bổ sung (cùng ngày, theo ý GV):** khi hết lượt, nút Mức 3 có ổ khóa "Cần lượt AI". Bấm vào sẽ hiện **thẻ giải thích hạn mức** thay cho thông báo nhỏ. Thẻ có thanh 20/20 lượt, giải thích vì sao Mức 3 cần AI, ô so sánh "Bây giờ · thử nghiệm: 20 lượt" → "Khi dùng chính thức: nhiều hơn", danh sách việc em làm tiếp được và một nút hành động. Số lượt lấy từ `CONFIG.HINT_DAILY_LIMIT`. Thử: làm các bước 1–3 ở trên, ở bước 3 phải thấy thẻ này; thử cả giao diện tối và màn hình điện thoại (dưới 480px thì hai ô so sánh xếp dọc).

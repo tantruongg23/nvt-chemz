@@ -557,6 +557,40 @@ main { flex: 1; padding: 20px 0 40px; }
 .hint-bubble__lvl { font-size: var(--fs-xs); font-weight: 800; color: var(--accent-ink); text-transform: uppercase; letter-spacing: .06em; display: flex; gap: 6px; align-items: center; margin-bottom: 4px; }
 .ai-notice { display: flex; gap: 8px; align-items: flex-start; font-size: var(--fs-xs); color: var(--text-muted); margin-top: 10px; }
 .ai-notice svg { width: 16px; height: 16px; flex: none; color: var(--accent-ink); margin-top: 1px; }
+/* mức 3 khi đã hết lượt AI: nút có ổ khóa, bấm vẫn mở được thẻ giải thích */
+.ladder__btn .ladder__lock { display: none; }
+.ladder__btn.is-locked { border-style: dashed; }
+.ladder__btn.is-locked .ladder__lock { display: inline-flex; align-items: center; gap: 4px; font-size: .68rem; font-weight: 700; color: var(--text-muted); }
+.ladder__btn.is-locked .ladder__lock svg { width: 12px; height: 12px; }
+
+/* thẻ "hết lượt gợi ý AI" – giải thích hạn mức của bản thử nghiệm */
+.quota-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 16px; box-shadow: var(--shadow-1); animation: pop-in .3s var(--ease); display: grid; gap: 12px; font-size: var(--fs-sm); }
+.quota-card__head { display: flex; gap: 12px; align-items: flex-start; }
+.quota-card__icon { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, var(--primary), var(--teal)); }
+.quota-card__icon svg { width: 22px; height: 22px; }
+.quota-card__eyebrow { margin: 0 0 2px; font-size: var(--fs-xs); font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--teal); }
+.quota-card h4 { margin: 0; font-size: var(--fs-md); line-height: 1.35; }
+.quota-card p { margin: 0; }
+.quota-meter { display: grid; grid-template-columns: repeat(var(--n, 20), 1fr); gap: 3px; }
+.quota-meter span { height: 8px; border-radius: 99px; background: linear-gradient(90deg, var(--accent), var(--warning)); }
+.quota-meter__cap { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: var(--fs-xs); color: var(--text-muted); margin-top: 4px; }
+.quota-compare { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: stretch; }
+.quota-tile { border-radius: var(--r-md); padding: 10px 12px; border: 1px solid var(--border); background: var(--surface-2); display: grid; gap: 2px; align-content: start; }
+.quota-tile small { font-size: .68rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
+.quota-tile b { font-size: var(--fs-xl); line-height: 1.1; }
+.quota-tile span { font-size: var(--fs-xs); color: var(--text-muted); }
+.quota-tile--future { background: var(--teal-soft); border-color: color-mix(in srgb, var(--teal) 40%, transparent); }
+.quota-tile--future small, .quota-tile--future b { color: var(--teal); }
+.quota-compare__arrow { display: grid; place-items: center; color: var(--text-faint); }
+.quota-compare__arrow svg { width: 20px; height: 20px; }
+.quota-next { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.quota-next li { display: flex; gap: 8px; align-items: flex-start; }
+.quota-next li svg { width: 18px; height: 18px; flex: none; margin-top: 1px; color: var(--primary); }
+.quota-next__title { font-weight: 700; margin: 0; }
+@media (max-width: 480px) {
+  .quota-compare { grid-template-columns: 1fr; }
+  .quota-compare__arrow { transform: rotate(90deg); }
+}
 .explain { margin-top: 16px; border-radius: var(--r-lg); background: var(--surface-2); padding: 14px 16px; border: 1px solid var(--border); }
 .explain h3 { font-size: var(--fs-md); display: flex; gap: 8px; align-items: center; }
 

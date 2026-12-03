@@ -52,7 +52,7 @@ flowchart TD
 Biến thể:
 - **Lớp đối chứng** (`group = control`) – không hiện thang gợi ý; sau khi trả lời hiện lời giải ngay.
 - **Kiểm tra trước/sau** (`practice.html?mode=pretest|posttest`) – không gợi ý, không phản hồi từng câu, `hint_level_used = 0`; chỉ hiện tổng kết cuối bài.
-- **Hết lượt gợi ý / AI lỗi** (`RATE_LIMITED`, `AI_BUSY`, `NETWORK`…) – thông báo ngắn; mức 1–2 hiện **gợi ý soạn sẵn** (nhãn "Gợi ý soạn sẵn"), câu nào chưa có bản soạn sẵn ở mức đó thì không hiện gì. Mức 3 bị chặn: **không** mở lời giải trước khi trả lời – "Xem lời giải chi tiết" chỉ xuất hiện sau khi nhấn Kiểm tra.
+- **Hết lượt gợi ý / AI lỗi** (`RATE_LIMITED`, `AI_BUSY`, `NETWORK`…) – thông báo ngắn; mức 1–2 hiện **gợi ý soạn sẵn** (nhãn "Gợi ý soạn sẵn"), câu nào chưa có bản soạn sẵn ở mức đó thì không hiện gì. Mức 3 bị chặn: **không** mở lời giải trước khi trả lời – "Xem lời giải chi tiết" chỉ xuất hiện sau khi nhấn Kiểm tra. Riêng khi **hết lượt**, nút Mức 3 có ổ khóa ("Cần lượt AI"); bấm vào hiện thẻ giải thích: đây là bản thử nghiệm dùng gói AI miễn phí nên mỗi em có 20 lượt/ngày, khi dùng chính thức sẽ nhiều hơn, kèm việc em làm tiếp được ngay (Kiểm tra để xem lời giải, gợi ý soạn sẵn mức 1–2, lượt làm mới lúc 0:00).
 
 ## 3. Học sinh – xem kết quả và ôn lỗi sai
 
